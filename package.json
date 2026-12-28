@@ -1,0 +1,124 @@
+{
+  "name": "neuramance-local-api-mcp",
+  "displayName": "Neuramance Local API & MCP Client — Zero-Login .http & Streamable-HTTP",
+  "description": "Zero-login, zero-dependency, 100% local-first REST (.http/.rest) and Streamable-HTTP MCP API client for VS Code & OpenVSX with CodeLens execution, Thunder Client / Postman import, secret-redacted SHA-256 receipts, and zero cloud lock-in.",
+  "version": "1.0.0",
+  "publisher": "neuramance",
+  "license": "MIT",
+  "icon": "icon.png",
+  "homepage": "https://verify.neuramance.com/#pricing",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NeuramanceHQ/vscode-local-api-mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/NeuramanceHQ/vscode-local-api-mcp/issues"
+  },
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": [
+    "Testing",
+    "Other"
+  ],
+  "keywords": [
+    "rest-client",
+    "http-client",
+    "api-client",
+    "mcp",
+    "model-context-protocol",
+    "thunder-client",
+    "postman",
+    "offline",
+    "local-first",
+    "json-rpc",
+    "zero-login"
+  ],
+  "activationEvents": [
+    "onLanguage:http",
+    "workspaceContains:**/*.http",
+    "workspaceContains:**/*.rest",
+    "onCommand:neuramanceApi.sendRequest",
+    "onCommand:neuramanceApi.runMcpServer",
+    "onCommand:neuramanceApi.importCollection",
+    "onCommand:neuramanceApi.newStarterHttp",
+    "onCommand:neuramanceApi.openUpgrade"
+  ],
+  "main": "./src/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "http",
+        "aliases": [
+          "HTTP",
+          "http",
+          "REST"
+        ],
+        "extensions": [
+          ".http",
+          ".rest"
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "neuramanceApi.sendRequest",
+        "title": "Neuramance Local API: Send HTTP / MCP Request Under Cursor"
+      },
+      {
+        "command": "neuramanceApi.runMcpServer",
+        "title": "Neuramance Local API: Inspect Streamable-HTTP MCP Server"
+      },
+      {
+        "command": "neuramanceApi.importCollection",
+        "title": "Neuramance Local API: Import Thunder Client / Postman JSON to .http"
+      },
+      {
+        "command": "neuramanceApi.newStarterHttp",
+        "title": "Neuramance Local API: Create Local REST + MCP Starter (.http)"
+      },
+      {
+        "command": "neuramanceApi.openUpgrade",
+        "title": "Neuramance Local API: Open Compliance Pass ($19) & Pro Plans"
+      }
+    ],
+    "configuration": {
+      "title": "Neuramance Local API & MCP Client",
+      "properties": {
+        "neuramanceApi.environment": {
+          "type": "string",
+          "default": "local",
+          "description": "Active environment key read from local http-client.env.json / http-client.private.env.json."
+        },
+        "neuramanceApi.timeoutMs": {
+          "type": "integer",
+          "default": 15000,
+          "minimum": 1000,
+          "maximum": 60000,
+          "description": "HTTP request timeout in milliseconds."
+        },
+        "neuramanceApi.maxResponseBytes": {
+          "type": "integer",
+          "default": 5242880,
+          "minimum": 65536,
+          "maximum": 26214400,
+          "description": "Maximum response payload bytes buffered before safe truncation."
+        },
+        "neuramanceApi.saveReceipts": {
+          "type": "boolean",
+          "default": false,
+          "description": "Append secret-redacted deterministic SHA-256 request receipts to .neuramance-api-receipts.jsonl in the workspace root."
+        },
+        "neuramanceApi.upgradeUrl": {
+          "type": "string",
+          "default": "https://buy.stripe.com/fZueVcgVJ0R78ms6SIeUU0h",
+          "description": "Checkout URL for Neuramance Verify Instant Compliance Pass ($19) or Pro/Team plans."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/test_extension.mjs",
+    "package": "python3 scripts/build_vsix.py"
+  }
+}
