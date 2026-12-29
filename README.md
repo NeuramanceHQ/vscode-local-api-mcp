@@ -35,6 +35,13 @@ Test live production MCP endpoints out of the box with `Create Local REST + MCP 
 - `https://verify.neuramance.com/mcp` — HHS OIG LEIE, OFAC/BIS Sanctions, SEC EDGAR XBRL, openFDA, and formal Wasm64 verification tools.
 - Upgrade for bulk enterprise rosters and signed compliance receipts (`$19` Instant Pass, `$49/mo` Pro, `$199/mo` Team) at [verify.neuramance.com/#pricing](https://verify.neuramance.com/#pricing).
 
+## Instant Pro Pass & Live Playground
+
+- **Live Browser Wasm64 Playground (Free, Zero Login):** [verify.neuramance.com/#wasm-playground](https://verify.neuramance.com/#wasm-playground)
+- **$19 One-Time 30-Day Instant Pass (Whop — 53 Payment Methods):** [whop.com/checkout/plan_AwLozgtWnebAj](https://whop.com/checkout/plan_AwLozgtWnebAj)
+- **$19 Instant Pass (Stripe):** [buy.stripe.com/fZueVcgVJ0R78ms6SIeUU0h](https://buy.stripe.com/fZueVcgVJ0R78ms6SIeUU0h)
+- **All Neuramance Trading, Compliance & Developer Tools (Whop):** [whop.com/neuramance/](https://whop.com/neuramance/)
+
 ## Disclaimer
 
 Local developer tooling provided by Neuramance, LLC.
