@@ -12,12 +12,24 @@ const {
   parseHttpDocument,
   resolveRequest
 } = require("./http_parser");
+const {
+  evaluateProAccess,
+  readStoredLicenseKey,
+  promptActivateLicense,
+  promptUpgradeOrActivate
+} = require("./entitlement");
+const {
+  runCollectionRegression,
+  buildRegressionCiWorkflow
+} = require("./pro_regression");
 
 const COMMAND_IDS = Object.freeze({
   sendRequest: "neuramanceApi.sendRequest",
   runMcpServer: "neuramanceApi.runMcpServer",
   importCollection: "neuramanceApi.importCollection",
   newStarterHttp: "neuramanceApi.newStarterHttp",
+  runBatchRegression: "neuramanceApi.runBatchRegression",
+  activateLicense: "neuramanceApi.activateLicense",
   openUpgrade: "neuramanceApi.openUpgrade"
 });
 
@@ -50,6 +62,7 @@ function readConfig(vscodeApi) {
     maxResponseBytes: clampRangeInt(cfg.get("maxResponseBytes", 5242880), 65536, 26214400, 5242880),
     saveReceipts: Boolean(cfg.get("saveReceipts", false)),
     blockPrivateNetwork: Boolean(cfg.get("blockPrivateNetwork", false)),
+    licenseKey: String(cfg.get("licenseKey", "") || "").trim(),
     upgradeUrl: resolveSafeUpgradeUrl(cfg.get("upgradeUrl", DEFAULT_UPGRADE_URL))
   };
 }
@@ -71,7 +84,7 @@ function createCodeLensProvider(vscodeApi) {
   };
 }
 
-function createExtensionController(vscodeApi, deps = {}) {
+function createExtensionController(vscodeApi, deps = {}, context = null) {
   const execHttp = deps.executeHttpRequest || executeHttpRequest;
   const execMcp = deps.inspectMcpServer || inspectMcpServer;
   const outputChannel = vscodeApi.window.createOutputChannel("Neuramance Local API & MCP");
@@ -83,6 +96,19 @@ function createExtensionController(vscodeApi, deps = {}) {
   statusBar.text = "$(zap) Local API";
   statusBar.tooltip = "Neuramance Local API & MCP Client — Zero-login .http & Streamable-HTTP runner";
   statusBar.show();
+
+  let proActive = false;
+
+  async function resolveLicense() {
+    const cfg = readConfig(vscodeApi);
+    const rawKey = await readStoredLicenseKey(context, cfg.licenseKey);
+    const status = evaluateProAccess(rawKey, { serviceCode: 1 });
+    proActive = status.active;
+    if (proActive) {
+      statusBar.text = "$(verified) Local API PRO";
+    }
+    return { cfg, status };
+  }
 
   function appendReceiptIfEnabled(cfg, workspaceRoot, record) {
     if (!cfg.saveReceipts || !workspaceRoot) {
@@ -117,7 +143,7 @@ function createExtensionController(vscodeApi, deps = {}) {
         maxResponseBytes: cfg.maxResponseBytes,
         allowPrivateNetwork: !cfg.blockPrivateNetwork
       });
-      statusBar.text = `$(zap) ${res.status} (${res.durationMs}ms)`;
+      statusBar.text = `$(zap) ${proActive ? "PRO " : ""}${res.status} (${res.durationMs}ms)`;
       statusBar.tooltip = `${res.method} ${res.url} — receipt ${res.receiptSha256.slice(0, 12)}`;
       outputChannel.appendLine(formatHttpResponse(res, cfg.upgradeUrl));
       outputChannel.appendLine("");
@@ -221,10 +247,73 @@ function createExtensionController(vscodeApi, deps = {}) {
     return targetPath;
   }
 
-  async function openUpgrade() {
+  async function activateLicense() {
     const cfg = readConfig(vscodeApi);
-    await vscodeApi.env.openExternal(vscodeApi.Uri.parse(cfg.upgradeUrl));
-    return cfg.upgradeUrl;
+    const status = await promptActivateLicense(vscodeApi, context, {
+      serviceCode: 1,
+      timeoutMs: cfg.timeoutMs
+    });
+    if (status && status.active) {
+      proActive = true;
+      statusBar.text = "$(verified) Local API PRO";
+    }
+    return status;
+  }
+
+  async function openUpgrade(featureLabel) {
+    const cfg = readConfig(vscodeApi);
+    if (typeof vscodeApi.window.showQuickPick !== "function") {
+      await vscodeApi.env.openExternal(vscodeApi.Uri.parse(cfg.upgradeUrl));
+      return cfg.upgradeUrl;
+    }
+    return promptUpgradeOrActivate(vscodeApi, context, {
+      serviceCode: 1,
+      featureLabel,
+      upgradeUrl: cfg.upgradeUrl,
+      timeoutMs: cfg.timeoutMs,
+      onActivated: (_key, st) => {
+        proActive = st.active;
+        statusBar.text = "$(verified) Local API PRO";
+      }
+    });
+  }
+
+  async function runBatchRegression(rootOverride) {
+    const { cfg, status } = await resolveLicense();
+    if (!status.active) {
+      await openUpgrade("Batch .http/.rest Contract Regression Runner, Snapshot Diff & CI Workflow");
+      return { gated: true, entitlement: status };
+    }
+    const rootDir = rootOverride || vscodeApi.workspace.workspaceFolders?.[0]?.uri?.fsPath;
+    if (!rootDir) {
+      await vscodeApi.window.showInformationMessage("Open a workspace folder containing .http or .rest files.");
+      return null;
+    }
+    statusBar.text = "$(sync~spin) API Regression...";
+    const out = await runCollectionRegression(rootDir, {
+      environment: cfg.environment,
+      timeoutMs: cfg.timeoutMs,
+      maxResponseBytes: cfg.maxResponseBytes,
+      allowPrivateNetwork: !cfg.blockPrivateNetwork,
+      executeHttpRequest: execHttp,
+      entitlement: status
+    });
+    const reportPath = path.join(rootDir, "api-regression-report.json");
+    const wfDir = path.join(rootDir, ".github", "workflows");
+    const wfPath = path.join(wfDir, "neuramance-api-regression.yml");
+    fs.mkdirSync(wfDir, { recursive: true });
+    fs.writeFileSync(reportPath, JSON.stringify(out.report, null, 2) + "\n", "utf8");
+    fs.writeFileSync(out.snapshotPath, JSON.stringify(out.snapshot, null, 2) + "\n", "utf8");
+    fs.writeFileSync(wfPath, buildRegressionCiWorkflow(cfg.environment), "utf8");
+    statusBar.text = out.report.passed ? "$(verified) Local API PRO" : "$(warning) Regression Fail";
+    outputChannel.appendLine(
+      `Batch Regression (${out.report.passed ? "PASS" : "FAIL"}): ${out.report.requests_executed} requests, ${out.report.regressions_count} regressions, receipt ${out.report.receipt_sha256.slice(0, 12)}`
+    );
+    outputChannel.show(true);
+    await vscodeApi.window.showInformationMessage(
+      `Batch API Regression ${out.report.passed ? "PASSED" : "FAILED"}: ${out.report.requests_executed} requests, ${out.report.regressions_count} regressions (${path.basename(reportPath)}).`
+    );
+    return { ...out, reportPath, wfPath };
   }
 
   function dispose() {
@@ -237,13 +326,15 @@ function createExtensionController(vscodeApi, deps = {}) {
     runMcpServer,
     importCollection,
     newStarterHttp,
+    runBatchRegression,
+    activateLicense,
     openUpgrade,
     dispose
   };
 }
 
 function activateWithApi(context, vscodeApi, deps = {}) {
-  const controller = createExtensionController(vscodeApi, deps);
+  const controller = createExtensionController(vscodeApi, deps, context);
   const codeLensProvider = createCodeLensProvider(vscodeApi);
   const subscriptions = [
     controller,
@@ -251,6 +342,8 @@ function activateWithApi(context, vscodeApi, deps = {}) {
     vscodeApi.commands.registerCommand(COMMAND_IDS.runMcpServer, (url) => controller.runMcpServer(url)),
     vscodeApi.commands.registerCommand(COMMAND_IDS.importCollection, (p) => controller.importCollection(p)),
     vscodeApi.commands.registerCommand(COMMAND_IDS.newStarterHttp, () => controller.newStarterHttp()),
+    vscodeApi.commands.registerCommand(COMMAND_IDS.runBatchRegression, (r) => controller.runBatchRegression(r)),
+    vscodeApi.commands.registerCommand(COMMAND_IDS.activateLicense, () => controller.activateLicense()),
     vscodeApi.commands.registerCommand(COMMAND_IDS.openUpgrade, () => controller.openUpgrade())
   ];
   if (vscodeApi.languages && typeof vscodeApi.languages.registerCodeLensProvider === "function") {

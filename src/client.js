@@ -4,7 +4,7 @@ const crypto = require("node:crypto");
 
 const { evaluatePreflightRequest, evaluateResponseContract, getSharedKernel } = require("./wasm_kernel");
 
-const USER_AGENT = "NeuramanceLocalApiMcpVSCode/1.0.0 (+https://verify.neuramance.com)";
+const USER_AGENT = "NeuramanceLocalApiMcpVSCode/1.1.0 (+https://verify.neuramance.com)";
 const SENSITIVE_HEADER_RE = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|api-key)$/i;
 
 function canonicalReceipt(obj) {
@@ -293,7 +293,7 @@ async function inspectMcpServer(serverUrl, extraHeaders = {}, opts = {}) {
         params: {
           protocolVersion: "2025-03-26",
           capabilities: {},
-          clientInfo: { name: "neuramance-local-api-mcp", version: "1.0.0" }
+          clientInfo: { name: "neuramance-local-api-mcp", version: "1.1.0" }
         }
       })
     },

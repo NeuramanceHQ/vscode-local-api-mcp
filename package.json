@@ -1,12 +1,12 @@
 {
   "name": "neuramance-local-api-mcp",
   "displayName": "Neuramance Local API & MCP Client — Zero-Login .http & Streamable-HTTP",
-  "description": "Zero-login, zero-dependency, 100% local-first REST (.http/.rest) and Streamable-HTTP MCP API client for VS Code & OpenVSX with a mathematically air-gapped 0-import Idris2/LLVM Wasm64 SSRF, secret-leakage & response-contract guard, CodeLens execution, Thunder Client / Postman import, and SHA-256 receipts.",
-  "version": "1.0.0",
+  "description": "Zero-login, zero-dependency, 100% local-first REST (.http/.rest) and Streamable-HTTP MCP API client for VS Code & OpenVSX with air-gapped 0-import Idris2/LLVM Wasm64 SSRF, secret-leakage, response-contract & offline entitlement kernels, batch contract regression diffing, CodeLens execution, and Thunder Client / Postman import.",
+  "version": "1.1.0",
   "publisher": "neuramance",
   "license": "MIT",
   "icon": "icon.png",
-  "homepage": "https://verify.neuramance.com/#pricing",
+  "homepage": "https://verify.neuramance.com/go/pass",
   "repository": {
     "type": "git",
     "url": "https://github.com/NeuramanceHQ/vscode-local-api-mcp"
@@ -44,6 +44,8 @@
     "onCommand:neuramanceApi.runMcpServer",
     "onCommand:neuramanceApi.importCollection",
     "onCommand:neuramanceApi.newStarterHttp",
+    "onCommand:neuramanceApi.runBatchRegression",
+    "onCommand:neuramanceApi.activateLicense",
     "onCommand:neuramanceApi.openUpgrade"
   ],
   "main": "./src/extension.js",
@@ -80,8 +82,16 @@
         "title": "Neuramance Local API: Create Local REST + MCP Starter (.http)"
       },
       {
+        "command": "neuramanceApi.runBatchRegression",
+        "title": "Neuramance Local API: Run Batch .http Contract Regression & Snapshot Diff (Pro)"
+      },
+      {
+        "command": "neuramanceApi.activateLicense",
+        "title": "Neuramance Local API: Activate Pro License Key"
+      },
+      {
         "command": "neuramanceApi.openUpgrade",
-        "title": "Neuramance Local API: Open Compliance Pass ($19) & Pro Plans"
+        "title": "Neuramance Local API: Unlock Pro ($19 All-Access Pass)"
       }
     ],
     "configuration": {
@@ -116,10 +126,15 @@
           "default": false,
           "description": "Block RFC1918 private LAN and loopback targets in the 0-import Wasm64 preflight guard (cloud metadata 169.254.169.254 is always blocked)."
         },
+        "neuramanceApi.licenseKey": {
+          "type": "string",
+          "default": "",
+          "description": "Optional Neuramance All-Access Pass, Pro, or Team license key verified locally via 0-import Wasm64 entitlement_kernel.wasm."
+        },
         "neuramanceApi.upgradeUrl": {
           "type": "string",
-          "default": "https://buy.stripe.com/fZueVcgVJ0R78ms6SIeUU0h",
-          "description": "Checkout URL for Neuramance Verify Instant Compliance Pass ($19) or Pro/Team plans."
+          "default": "https://verify.neuramance.com/go/pass",
+          "description": "Checkout URL for Neuramance $19 30-Day All-Access Pass, Pro, or Team plans."
         }
       }
     }

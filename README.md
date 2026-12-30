@@ -1,17 +1,29 @@
 # Neuramance Local API & MCP Client for VS Code & OpenVSX
 
-**Zero-login, zero-dependency, 100% local-first REST (`.http`/`.rest`) and Streamable-HTTP MCP API client** directly inside VS Code, Cursor, and Windsurf.
+**Zero-login, zero-dependency, 100% local-first REST (`.http`/`.rest`) and Streamable-HTTP MCP API client** directly inside VS Code, Cursor, Windsurf, and VSCodium.
 
-No forced account creation, no cloud sync paywall on Git collections, no telemetry, and zero npm runtime dependencies.
+No forced account creation, no cloud sync paywall on Git collections, no telemetry, and zero npm runtime dependencies. Powered by bundled **`0`-import `%default total` Idris 2 Wasm64 formal kernels** (`wasm/local_api_policy_kernel.wasm`, `12,873 B` + `wasm/entitlement_kernel.wasm`, `34,092 B`, compiled with `idris-llvm 0f9835ed`).
 
-## Why Developers Switch
+## Free Forever vs Pro Unlock
 
-- **Zero Login / 100% Git-Friendly Local Storage:** Requests live in plain `.http` / `.rest` files and local `.env` / `http-client.env.json` files inside your repository — never locked inside a vendor cloud.
-- **Inline CodeLens Execution:** Click `Send Local Request` or `Run MCP Call` right above any `###` block in a `.http` or `.rest` file.
-- **Native Streamable-HTTP MCP Client:** Perform `initialize` + `tools/list` handshakes against any Streamable-HTTP MCP server (handling both JSON and `text/event-stream` SSE payloads, plus `mcp-session-id` propagation).
-- **1-Click Thunder Client & Postman Importer:** Convert existing Thunder Client or Postman v2.1 JSON exports into clean Git-friendly `.http` files instantly.
-- **Secret-Redacted SHA-256 Receipts:** Automatically redacts `Authorization`, `Cookie`, and `X-Api-Key` headers before logging or computing deterministic response `receipt_sha256` hashes.
-- **Air-Gapped 0-Import Wasm64 Policy & Contract Kernel:** Bundles a `%default total` QTT `0`-erased Idris 2 / LLVM Wasm64 kernel (`wasm/local_api_policy_kernel.wasm`, `0` host imports) enforcing pre-flight cloud-metadata SSRF blocking (`169.254.169.254` / `fe80::`), plaintext-HTTP credential leak prevention, optional private-network blocking, and deterministic HTTP status/latency/JSON-schema response contract verification.
+| Feature | Free Core (Zero Login) | Pro / All-Access Pass ($19) |
+|---|---|---|
+| Local `.http`/`.rest` runner + inline CodeLens + `.env` / `http-client.env.json` | Included | Included |
+| Native Streamable-HTTP MCP server inspector (`initialize` + `tools/list`, JSON & SSE) | Included | Included |
+| 1-click Thunder Client & Postman v2.1 JSON importer | Included | Included |
+| `0`-import Wasm64 SSRF, plaintext-credential & response-contract guard + SHA-256 receipts | Included | Included |
+| **Batch Workspace `.http`/`.rest` Contract Regression Runner** | — | **Included** |
+| **Snapshot Drift Diffing** (status drift + removed JSON response keys + SHA-256 report) | — | **Included** |
+| **GitHub Actions Regression CI Gate Export** (`.github/workflows/neuramance-api-regression.yml`) | — | **Included** |
+| **1 Key Unlocks All 5 Neuramance Extensions + 9 Live APIs/MCP Servers** | — | **Included** |
+
+All single-request, MCP inspection, collection import, SSRF guard, and SHA-256 receipt features remain 100% free forever with zero nagware and zero telemetry.
+
+## Instant Pro Activation (Zero Account Required)
+
+1. Get an instant key via **[$19 30-Day All-Access Pass (Stripe, One-Time)](https://verify.neuramance.com/go/pass)**, **[$19 All-Access Pass (Whop)](https://verify.neuramance.com/go/all-access)**, **[$49/mo Pro](https://verify.neuramance.com/go/pro)**, or **[$199/mo Team](https://verify.neuramance.com/go/team)**.
+2. Run **`Neuramance Local API: Activate Pro License Key`** from the Command Palette and paste your `nv_live_...`, `nm_...`, `mem_...`, offline `nm1....`, or Stripe `cs_live_...` session ID.
+3. Entitlement verification runs 100% locally inside `wasm/entitlement_kernel.wasm` (`0` host imports, `%default total` Idris 2 proof-erased).
 
 ## Commands
 
@@ -19,30 +31,16 @@ No forced account creation, no cloud sync paywall on Git collections, no telemet
 2. **Neuramance Local API: Inspect Streamable-HTTP MCP Server** (`neuramanceApi.runMcpServer`)
 3. **Neuramance Local API: Import Thunder Client / Postman JSON to .http** (`neuramanceApi.importCollection`)
 4. **Neuramance Local API: Create Local REST + MCP Starter (.http)** (`neuramanceApi.newStarterHttp`)
-5. **Neuramance Local API: Open Compliance Pass ($19) & Pro Plans** (`neuramanceApi.openUpgrade`)
+5. **Neuramance Local API: Run Batch .http Contract Regression & Snapshot Diff (Pro)** (`neuramanceApi.runBatchRegression`)
+6. **Neuramance Local API: Activate Pro License Key** (`neuramanceApi.activateLicense`)
+7. **Neuramance Local API: Unlock Pro ($19 All-Access Pass)** (`neuramanceApi.openUpgrade`)
 
-## Settings
+## Pricing & Ecosystem
 
-- `neuramanceApi.environment` (default: `"local"`)
-- `neuramanceApi.timeoutMs` (default: `15000`)
-- `neuramanceApi.maxResponseBytes` (default: `5242880`)
-- `neuramanceApi.saveReceipts` (default: `false`)
-- `neuramanceApi.blockPrivateNetwork` (default: `false`)
-- `neuramanceApi.upgradeUrl` (default: `https://buy.stripe.com/fZueVcgVJ0R78ms6SIeUU0h`)
-
-## Hosted Compliance MCP Servers & Enterprise Plans
-
-Test live production MCP endpoints out of the box with `Create Local REST + MCP Starter (.http)`:
-
-- `https://verify.neuramance.com/mcp` — HHS OIG LEIE, OFAC/BIS Sanctions, SEC EDGAR XBRL, openFDA, and formal Wasm64 verification tools.
-- Upgrade for bulk enterprise rosters and signed compliance receipts (`$19` Instant Pass, `$49/mo` Pro, `$199/mo` Team) at [verify.neuramance.com/#pricing](https://verify.neuramance.com/#pricing).
-
-## Free Pass & $19 9-in-1 Unified All-Access Pass
-
-- **Live Browser Wasm64 Playground (Free, Zero Login):** [verify.neuramance.com/#wasm-playground](https://verify.neuramance.com/#wasm-playground)
-- **$0 Free Pass (Instant Keyless/API Onboarding):** [edgetape.neuramance.com/go/free](https://edgetape.neuramance.com/go/free)
-- **$19 9-in-1 Unified All-Access 30-Day Pass (One-Time, Zero Auto-Renewal — 1 Key Unlocks All 9 Live APIs & MCP Servers):** [verify.neuramance.com/go/all-access](https://verify.neuramance.com/go/all-access) (`EdgeTape`, `FilingPulse`, `InsiderTape`, `Verify`, `AccessTag`, `TaxPacket`, `E-Rate`, `BuildoutPulse`, `DirectATS`)
-- **All Neuramance Trading, Compliance & Developer Tools (50% Affiliate Program on Whop):** [whop.com/neuramance/](https://whop.com/neuramance/)
+- **$19 30-Day All-Access Pass (Stripe, One-Time):** [verify.neuramance.com/go/pass](https://verify.neuramance.com/go/pass)
+- **$19 30-Day All-Access Pass (Whop):** [verify.neuramance.com/go/all-access](https://verify.neuramance.com/go/all-access)
+- **$49/mo Pro Plan:** [verify.neuramance.com/go/pro](https://verify.neuramance.com/go/pro)
+- **$199/mo Team Plan:** [verify.neuramance.com/go/team](https://verify.neuramance.com/go/team)
 
 ## Disclaimer
 

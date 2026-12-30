@@ -32,6 +32,16 @@ const {
 const { DEFAULT_UPGRADE_URL } = require(path.join(ROOT, "src", "formatter.js"));
 const { COMMAND_IDS, activateWithApi } = require(path.join(ROOT, "src", "extension.js"));
 const {
+  EntitlementWasmKernel,
+  evaluateProAccess,
+  createOfflineLicenseToken
+} = require(path.join(ROOT, "src", "entitlement.js"));
+const {
+  diffContractSnapshots,
+  runCollectionRegression,
+  buildRegressionCiWorkflow
+} = require(path.join(ROOT, "src", "pro_regression.js"));
+const {
   DEFAULT_WASM_PATH,
   LocalApiPolicyWasmKernel,
   classifyHost,
@@ -462,7 +472,7 @@ describe("VS Code Extension Commands, CodeLens, Local Env & Upgrade URL Guard", 
           const ctx = { subscriptions: [] };
           const { codeLensProvider } = activateWithApi(ctx, mock);
 
-          assert.equal(mock.registered.size, 5);
+          assert.equal(mock.registered.size, 7);
           assert.equal(mock.statusBarItem.shown, true);
           assert.equal(mock.codeLensProviders.length, 1);
 
@@ -521,8 +531,10 @@ describe("Hygiene & Deterministic VSIX OPC Archive Integrity", () => {
     const jsFiles = [
       path.join(ROOT, "src", "http_parser.js"),
       path.join(ROOT, "src", "client.js"),
+      path.join(ROOT, "src", "entitlement.js"),
       path.join(ROOT, "src", "formatter.js"),
       path.join(ROOT, "src", "extension.js"),
+      path.join(ROOT, "src", "pro_regression.js"),
       path.join(ROOT, "src", "wasm_kernel.js"),
       path.join(ROOT, "test", "test_extension.mjs")
     ];
@@ -559,8 +571,8 @@ describe("Hygiene & Deterministic VSIX OPC Archive Integrity", () => {
   });
 
   test("packaged .vsix archive is valid deterministic OPC zip", () => {
-    const vsixPath = path.join(ROOT, "neuramance-local-api-mcp-1.0.0.vsix");
-    assert.ok(fs.existsSync(vsixPath), "Expected neuramance-local-api-mcp-1.0.0.vsix to exist");
+    const vsixPath = path.join(ROOT, "neuramance-local-api-mcp-1.1.0.vsix");
+    assert.ok(fs.existsSync(vsixPath), "Expected neuramance-local-api-mcp-1.1.0.vsix to exist");
 
     const inspectScript = `
 import json, sys, xml.etree.ElementTree as ET, zipfile
@@ -585,13 +597,16 @@ with zipfile.ZipFile(p, "r") as zf:
     const meta = JSON.parse(execFileSync("python3", ["-c", inspectScript, vsixPath], { encoding: "utf8" }));
     assert.equal(meta.pkg_name, "neuramance-local-api-mcp");
     assert.equal(meta.pkg_publisher, "neuramance");
-    assert.equal(meta.pkg_version, "1.0.0");
+    assert.equal(meta.pkg_version, "1.1.0");
     assert.equal(meta.deps, null);
     assert.ok(meta.names.includes("[Content_Types].xml"));
     assert.ok(meta.names.includes("extension.vsixmanifest"));
     assert.ok(meta.names.includes("extension/package.json"));
     assert.ok(meta.names.includes("extension/src/extension.js"));
+    assert.ok(meta.names.includes("extension/src/entitlement.js"));
+    assert.ok(meta.names.includes("extension/src/pro_regression.js"));
     assert.ok(meta.names.includes("extension/src/wasm_kernel.js"));
+    assert.ok(meta.names.includes("extension/wasm/entitlement_kernel.wasm"));
     assert.ok(meta.names.includes("extension/wasm/local_api_policy_kernel.wasm"));
   });
 });
@@ -804,5 +819,70 @@ describe("Air-Gapped 0-Import Wasm64 SSRF & Response Contract Kernel", () => {
     });
     assert.equal(truncFail.verdict, "FAIL");
     assert.equal(truncFail.code, "RESPONSE_TRUNCATED_OR_OVERSIZED");
+  });
+});
+
+describe("Offline Wasm64 Entitlement & Pro Batch Contract Regression Runner", () => {
+  test("verifies entitlement_kernel.wasm (0 imports) and detects snapshot drift in Pro batch regression", async () => {
+    const ek = new EntitlementWasmKernel();
+    assert.equal(ek.sha256, "fe75bbd74cd5b46e99ad92da2f6a7f2ee3ae1c306c61ae9904ffaa029c6b5cb9");
+    assert.equal(ek.importCount, 0);
+    assert.ok(ek.idrcSectionBytes > 0);
+
+    const live = evaluateProAccess("nv_live_0123456789abcdef", { serviceCode: 1 });
+    assert.equal(live.active, true);
+    assert.equal(live.tier, "pro");
+
+    const tok = createOfflineLicenseToken({ svc: 0, tier: 3, exp: 2500000000, rev: 0, sub: "team-test" });
+    const tokRes = evaluateProAccess(tok, { serviceCode: 1 });
+    assert.equal(tokRes.active, true);
+    assert.equal(tokRes.tier, "team");
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "local-api-pro-"));
+    let dropField = false;
+    try {
+      await withLoopbackServer(
+        (req, res) => {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          const payload = dropField ? { ok: true } : { ok: true, version: "1.1.0" };
+          res.end(JSON.stringify(payload));
+        },
+        async (baseUrl) => {
+          fs.writeFileSync(path.join(tmpDir, "suite.http"), `### Health\nGET ${baseUrl}/health?api_key=secret123\n`, "utf8");
+
+          const freeMock = createMockVscode({ workspaceDir: tmpDir });
+          activateWithApi({ subscriptions: [] }, freeMock);
+          const gated = await freeMock.registered.get(COMMAND_IDS.runBatchRegression)(tmpDir);
+          assert.equal(gated.gated, true);
+
+          const proMock = createMockVscode({
+            workspaceDir: tmpDir,
+            config: { licenseKey: "nv_live_0123456789abcdef" }
+          });
+          activateWithApi({ subscriptions: [] }, proMock);
+          const first = await proMock.registered.get(COMMAND_IDS.runBatchRegression)(tmpDir);
+          assert.equal(first.report.passed, true);
+          assert.equal(first.report.requests_executed, 1);
+          assert.equal(first.report.entries[0].url.includes("secret123"), false);
+          assert.ok(fs.existsSync(first.reportPath));
+          assert.ok(fs.existsSync(first.snapshotPath));
+          assert.ok(fs.existsSync(first.wfPath));
+          assert.match(buildRegressionCiWorkflow("local"), /api-contract-regression/);
+
+          dropField = true;
+          const second = await runCollectionRegression(tmpDir, { entitlement: live });
+          assert.equal(second.report.passed, false);
+          assert.equal(second.report.regressions_count, 1);
+          assert.equal(second.report.regressions[0].kind, "SCHEMA_KEYS_REMOVED");
+
+          const drift = diffContractSnapshots(first.snapshot, [
+            { ...first.snapshot.entries[0], status: 500, contractDecision: "FAIL", contractCode: "HTTP_STATUS_OUT_OF_RANGE" }
+          ]);
+          assert.ok(drift.some((r) => r.kind === "STATUS_DRIFT"));
+        }
+      );
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
