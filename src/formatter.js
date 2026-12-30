@@ -30,6 +30,11 @@ function formatHttpResponse(res, upgradeUrl = DEFAULT_UPGRADE_URL) {
   const lines = [
     `[Neuramance Local API] ${res.method} ${res.url}`,
     `Status: ${res.status} ${res.statusText} | Latency: ${res.durationMs} ms | Size: ${res.totalBytes} B${res.truncated ? " (TRUNCATED)" : ""}`,
+    ...(res.policyAudit && res.contractAudit
+      ? [
+          `Wasm64 Guard: Policy=${res.policyAudit.decision} (${res.policyAudit.code}) | Contract=${res.contractAudit.verdict} (${res.contractAudit.code}) | 0-import SHA=${String(res.wasmKernel?.sha256 || "").slice(0, 12)}`
+        ]
+      : []),
     `Body SHA-256: ${res.bodySha256}`,
     `Receipt SHA-256: ${res.receiptSha256}`,
     "Response Headers:"
@@ -54,6 +59,11 @@ function formatMcpInspection(summary, upgradeUrl = DEFAULT_UPGRADE_URL) {
     `[Neuramance MCP Inspector] ${summary.url}`,
     `Server: ${name}${ver ? ` v${ver}` : ""} | Protocol: ${summary.protocolVersion || "unknown"} | Tools: ${summary.toolCount}`,
     `Latency: init=${summary.initDurationMs} ms, tools/list=${summary.listDurationMs} ms | SessionHeader: ${summary.sessionIdPresent}`,
+    ...(summary.policyAudit && summary.contractAudit
+      ? [
+          `Wasm64 Guard: Policy=${summary.policyAudit.decision} (${summary.policyAudit.code}) | Contract=${summary.contractAudit.verdict} (${summary.contractAudit.code}) | 0-import SHA=${String(summary.wasmKernel?.sha256 || "").slice(0, 12)}`
+        ]
+      : []),
     `Catalog Receipt SHA-256: ${summary.receipt_sha256}`,
     "Discovered Tools:"
   ];

@@ -11,6 +11,7 @@ No forced account creation, no cloud sync paywall on Git collections, no telemet
 - **Native Streamable-HTTP MCP Client:** Perform `initialize` + `tools/list` handshakes against any Streamable-HTTP MCP server (handling both JSON and `text/event-stream` SSE payloads, plus `mcp-session-id` propagation).
 - **1-Click Thunder Client & Postman Importer:** Convert existing Thunder Client or Postman v2.1 JSON exports into clean Git-friendly `.http` files instantly.
 - **Secret-Redacted SHA-256 Receipts:** Automatically redacts `Authorization`, `Cookie`, and `X-Api-Key` headers before logging or computing deterministic response `receipt_sha256` hashes.
+- **Air-Gapped 0-Import Wasm64 Policy & Contract Kernel:** Bundles a `%default total` QTT `0`-erased Idris 2 / LLVM Wasm64 kernel (`wasm/local_api_policy_kernel.wasm`, `0` host imports) enforcing pre-flight cloud-metadata SSRF blocking (`169.254.169.254` / `fe80::`), plaintext-HTTP credential leak prevention, optional private-network blocking, and deterministic HTTP status/latency/JSON-schema response contract verification.
 
 ## Commands
 
@@ -26,6 +27,7 @@ No forced account creation, no cloud sync paywall on Git collections, no telemet
 - `neuramanceApi.timeoutMs` (default: `15000`)
 - `neuramanceApi.maxResponseBytes` (default: `5242880`)
 - `neuramanceApi.saveReceipts` (default: `false`)
+- `neuramanceApi.blockPrivateNetwork` (default: `false`)
 - `neuramanceApi.upgradeUrl` (default: `https://buy.stripe.com/fZueVcgVJ0R78ms6SIeUU0h`)
 
 ## Hosted Compliance MCP Servers & Enterprise Plans

@@ -49,6 +49,7 @@ function readConfig(vscodeApi) {
     timeoutMs: clampRangeInt(cfg.get("timeoutMs", 15000), 1000, 60000, 15000),
     maxResponseBytes: clampRangeInt(cfg.get("maxResponseBytes", 5242880), 65536, 26214400, 5242880),
     saveReceipts: Boolean(cfg.get("saveReceipts", false)),
+    blockPrivateNetwork: Boolean(cfg.get("blockPrivateNetwork", false)),
     upgradeUrl: resolveSafeUpgradeUrl(cfg.get("upgradeUrl", DEFAULT_UPGRADE_URL))
   };
 }
@@ -113,7 +114,8 @@ function createExtensionController(vscodeApi, deps = {}) {
     try {
       const res = await execHttp(resolved, {
         timeoutMs: cfg.timeoutMs,
-        maxResponseBytes: cfg.maxResponseBytes
+        maxResponseBytes: cfg.maxResponseBytes,
+        allowPrivateNetwork: !cfg.blockPrivateNetwork
       });
       statusBar.text = `$(zap) ${res.status} (${res.durationMs}ms)`;
       statusBar.tooltip = `${res.method} ${res.url} — receipt ${res.receiptSha256.slice(0, 12)}`;
@@ -150,7 +152,8 @@ function createExtensionController(vscodeApi, deps = {}) {
     try {
       const summary = await execMcp(serverUrl.trim(), {}, {
         timeoutMs: cfg.timeoutMs,
-        maxResponseBytes: cfg.maxResponseBytes
+        maxResponseBytes: cfg.maxResponseBytes,
+        allowPrivateNetwork: !cfg.blockPrivateNetwork
       });
       statusBar.text = `$(plug) MCP ${summary.toolCount} tools`;
       outputChannel.appendLine(formatMcpInspection(summary, cfg.upgradeUrl));

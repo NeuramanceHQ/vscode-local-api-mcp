@@ -31,6 +31,13 @@ const {
 
 const { DEFAULT_UPGRADE_URL } = require(path.join(ROOT, "src", "formatter.js"));
 const { COMMAND_IDS, activateWithApi } = require(path.join(ROOT, "src", "extension.js"));
+const {
+  DEFAULT_WASM_PATH,
+  LocalApiPolicyWasmKernel,
+  classifyHost,
+  evaluatePreflightRequest,
+  evaluateResponseContract
+} = require(path.join(ROOT, "src", "wasm_kernel.js"));
 
 function hasJsComments(source) {
   let i = 0;
@@ -516,6 +523,7 @@ describe("Hygiene & Deterministic VSIX OPC Archive Integrity", () => {
       path.join(ROOT, "src", "client.js"),
       path.join(ROOT, "src", "formatter.js"),
       path.join(ROOT, "src", "extension.js"),
+      path.join(ROOT, "src", "wasm_kernel.js"),
       path.join(ROOT, "test", "test_extension.mjs")
     ];
     for (const filePath of jsFiles) {
@@ -583,5 +591,218 @@ with zipfile.ZipFile(p, "r") as zf:
     assert.ok(meta.names.includes("extension.vsixmanifest"));
     assert.ok(meta.names.includes("extension/package.json"));
     assert.ok(meta.names.includes("extension/src/extension.js"));
+    assert.ok(meta.names.includes("extension/src/wasm_kernel.js"));
+    assert.ok(meta.names.includes("extension/wasm/local_api_policy_kernel.wasm"));
+  });
+});
+
+describe("Air-Gapped 0-Import Wasm64 SSRF & Response Contract Kernel", () => {
+  test("verifies 0 imports, idris2ts section, <= 32 KiB size, and 0 memory growth over 10,000 calls", () => {
+    const kernel = new LocalApiPolicyWasmKernel(DEFAULT_WASM_PATH);
+    assert.equal(kernel.importCount, 0);
+    assert.ok(kernel.idrcSectionBytes > 0);
+    assert.ok(kernel.sizeBytes <= 32768, `Expected <= 32768 B, got ${kernel.sizeBytes}`);
+
+    const pagesBefore = kernel.memoryPages();
+    for (let i = 0; i < 10000; i += 1) {
+      const p = kernel.auditPreflight({
+        schemeCode: 0,
+        hostClass: 0,
+        allowPrivate: true,
+        secretInUrl: false,
+        plainSecret: false,
+        bodyBytes: 128,
+        maxBodyBytes: 1048576
+      });
+      assert.equal(p.decision, "ALLOW");
+      assert.equal(p.proof_erased, true);
+      assert.equal(p.totality, "total");
+    }
+    const pagesAfter = kernel.memoryPages();
+    assert.equal(pagesAfter, pagesBefore, `Memory grew from ${pagesBefore} to ${pagesAfter} pages`);
+  });
+
+  test("blocks cloud metadata SSRF, plaintext HTTP credentials, and optional private networks", async () => {
+    assert.equal(classifyHost("169.254.169.254"), 3);
+    assert.equal(classifyHost("metadata.google.internal"), 3);
+    assert.equal(classifyHost("127.0.0.1"), 1);
+    assert.equal(classifyHost("10.0.0.42"), 2);
+    assert.equal(classifyHost("api.example.com"), 0);
+
+    const metaRes = evaluatePreflightRequest({ url: "http://169.254.169.254/latest/meta-data/" });
+    assert.equal(metaRes.decision, "BLOCK");
+    assert.equal(metaRes.code, "SSRF_METADATA_BLOCKED");
+
+    const plainCred = evaluatePreflightRequest({
+      url: "http://api.example.com/v1/items",
+      headers: { Authorization: "Bearer demo_token_value" }
+    });
+    assert.equal(plainCred.decision, "BLOCK");
+    assert.equal(plainCred.code, "SECRET_OVER_PLAINTEXT_HTTP");
+
+    const privBlocked = evaluatePreflightRequest(
+      { url: "http://127.0.0.1:8080/health" },
+      { allowPrivateNetwork: false }
+    );
+    assert.equal(privBlocked.decision, "BLOCK");
+    assert.equal(privBlocked.code, "PRIVATE_NETWORK_BLOCKED");
+
+    const urlSecret = evaluatePreflightRequest({ url: "https://api.example.com/v1?api_key=demo123" });
+    assert.equal(urlSecret.decision, "WARN");
+    assert.equal(urlSecret.code, "SECRET_IN_QUERY_URL");
+
+    const cleanPublic = evaluatePreflightRequest({ url: "https://api.example.com/v1/health" });
+    assert.equal(cleanPublic.decision, "ALLOW");
+    assert.equal(cleanPublic.code, "PREFLIGHT_OK");
+
+    await assert.rejects(
+      () => executeHttpRequest({ method: "GET", url: "http://169.254.169.254/latest/meta-data/" }),
+      (err) => err.code === "SSRF_METADATA_BLOCKED"
+    );
+
+    const v6MappedMeta = evaluatePreflightRequest({ url: "http://[::ffff:169.254.169.254]/latest/meta-data/" });
+    assert.equal(v6MappedMeta.decision, "BLOCK");
+    assert.equal(v6MappedMeta.code, "SSRF_METADATA_BLOCKED");
+
+    const v6AwsImds = evaluatePreflightRequest({ url: "http://[fd00:ec2::254]/latest/meta-data/" });
+    assert.equal(v6AwsImds.decision, "BLOCK");
+    assert.equal(v6AwsImds.code, "SSRF_METADATA_BLOCKED");
+
+    const v6MappedLoopback = evaluatePreflightRequest(
+      { url: "http://[::ffff:127.0.0.1]/admin" },
+      { allowPrivateNetwork: false }
+    );
+    assert.equal(v6MappedLoopback.decision, "BLOCK");
+    assert.equal(v6MappedLoopback.code, "PRIVATE_NETWORK_BLOCKED");
+
+    const v6MappedRfc1918 = evaluatePreflightRequest(
+      { url: "http://[::ffff:10.0.0.1]/internal" },
+      { allowPrivateNetwork: false }
+    );
+    assert.equal(v6MappedRfc1918.decision, "BLOCK");
+    assert.equal(v6MappedRfc1918.code, "PRIVATE_NETWORK_BLOCKED");
+
+    const v6Ula = evaluatePreflightRequest(
+      { url: "http://[fc00::1]/internal" },
+      { allowPrivateNetwork: false }
+    );
+    assert.equal(v6Ula.decision, "BLOCK");
+    assert.equal(v6Ula.code, "PRIVATE_NETWORK_BLOCKED");
+
+    const v6LinkLocal = evaluatePreflightRequest({ url: "http://[fe80::1]/meta" });
+    assert.equal(v6LinkLocal.decision, "BLOCK");
+    assert.equal(v6LinkLocal.code, "SSRF_METADATA_BLOCKED");
+
+    await withLoopbackServer(
+      (req, res) => {
+        if (req.url === "/redir-meta") {
+          res.writeHead(302, { Location: "http://169.254.169.254/latest/meta-data/" });
+          res.end();
+          return;
+        }
+        if (req.url === "/redir-v6-meta") {
+          res.writeHead(302, { Location: "http://[::ffff:169.254.169.254]/latest/meta-data/" });
+          res.end();
+          return;
+        }
+        if (req.url === "/redir-ok") {
+          res.writeHead(302, { Location: "/final" });
+          res.end();
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true, authHeaderPresent: Boolean(req.headers.authorization) }));
+      },
+      async (baseUrl) => {
+        await assert.rejects(
+          () => executeHttpRequest({ method: "GET", url: `${baseUrl}/redir-meta` }),
+          (err) => err.code === "SSRF_METADATA_BLOCKED"
+        );
+        await assert.rejects(
+          () => executeHttpRequest({ method: "GET", url: `${baseUrl}/redir-v6-meta` }),
+          (err) => err.code === "SSRF_METADATA_BLOCKED"
+        );
+        const okRedir = await executeHttpRequest({ method: "GET", url: `${baseUrl}/redir-ok` });
+        assert.equal(okRedir.status, 200);
+        assert.equal(okRedir.redirectsFollowed, 1);
+        assert.equal(okRedir.json.ok, true);
+
+        await withLoopbackServer(
+          (req2, res2) => {
+            res2.writeHead(200, { "Content-Type": "application/json" });
+            res2.end(JSON.stringify({ authHeaderPresent: Boolean(req2.headers.authorization) }));
+          },
+          async (otherOrigin) => {
+            await withLoopbackServer(
+              (req3, res3) => {
+                res3.writeHead(302, { Location: `${otherOrigin}/dest` });
+                res3.end();
+              },
+              async (startOrigin) => {
+                const cross = await executeHttpRequest({
+                  method: "GET",
+                  url: `${startOrigin}/start`,
+                  headers: { Authorization: "Bearer hop_secret_token" }
+                });
+                assert.equal(cross.status, 200);
+                assert.equal(cross.json.authHeaderPresent, false);
+              }
+            );
+          }
+        );
+      }
+    );
+  });
+
+  test("verifies HTTP response status, latency, JSON schema keys, and truncation contracts", () => {
+    const ok = evaluateResponseContract(
+      {
+        status: 200,
+        durationMs: 42,
+        contentType: "application/json",
+        json: { ok: true, id: 7 },
+        truncated: false,
+        totalBytes: 256
+      },
+      { contract: { requiredKeys: ["ok", "id"], maxLatencyMs: 500 } }
+    );
+    assert.equal(ok.verdict, "PASS");
+    assert.equal(ok.code, "CONTRACT_VERIFIED");
+
+    const badStatus = evaluateResponseContract({
+      status: 502,
+      durationMs: 42,
+      contentType: "application/json",
+      json: { ok: false },
+      truncated: false,
+      totalBytes: 64
+    });
+    assert.equal(badStatus.verdict, "FAIL");
+    assert.equal(badStatus.code, "HTTP_STATUS_OUT_OF_RANGE");
+
+    const missingKey = evaluateResponseContract(
+      {
+        status: 200,
+        durationMs: 12,
+        contentType: "application/json",
+        json: { ok: true },
+        truncated: false,
+        totalBytes: 64
+      },
+      { contract: { requiredKeys: ["ok", "receipt_sha256"] } }
+    );
+    assert.equal(missingKey.verdict, "FAIL");
+    assert.equal(missingKey.code, "MISSING_REQUIRED_SCHEMA_KEYS");
+
+    const truncFail = evaluateResponseContract({
+      status: 200,
+      durationMs: 12,
+      contentType: "text/plain",
+      json: null,
+      truncated: true,
+      totalBytes: 1024
+    });
+    assert.equal(truncFail.verdict, "FAIL");
+    assert.equal(truncFail.code, "RESPONSE_TRUNCATED_OR_OVERSIZED");
   });
 });

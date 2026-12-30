@@ -2,6 +2,8 @@
 
 const crypto = require("node:crypto");
 
+const { evaluatePreflightRequest, evaluateResponseContract, getSharedKernel } = require("./wasm_kernel");
+
 const USER_AGENT = "NeuramanceLocalApiMcpVSCode/1.0.0 (+https://verify.neuramance.com)";
 const SENSITIVE_HEADER_RE = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|api-key)$/i;
 
@@ -112,24 +114,96 @@ function parseSseJsonEvents(text) {
   return events;
 }
 
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+function stripSensitiveHeaders(headers) {
+  const out = {};
+  for (const [k, v] of Object.entries(headers || {})) {
+    if (!SENSITIVE_HEADER_RE.test(k)) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function stripBodyHeaders(headers) {
+  const out = {};
+  for (const [k, v] of Object.entries(headers || {})) {
+    if (!/^(content-type|content-length)$/i.test(k)) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 async function executeHttpRequest(req, opts = {}) {
-  const safeUrl = assertHttpOrHttps(req.url);
+  let currentUrl = assertHttpOrHttps(req.url);
   const timeoutMs = Number.isInteger(opts.timeoutMs) && opts.timeoutMs >= 1000 ? opts.timeoutMs : 15000;
   const maxResponseBytes = Number.isInteger(opts.maxResponseBytes) && opts.maxResponseBytes >= 1024 ? opts.maxResponseBytes : 5242880;
-  const method = String(req.method || "GET").toUpperCase();
-  const headers = { "User-Agent": USER_AGENT, ...(req.headers || {}) };
-  const hasBody = method !== "GET" && method !== "HEAD" && req.body !== undefined && req.body !== "";
+  const maxRedirects = Number.isInteger(opts.maxRedirects) && opts.maxRedirects >= 0 && opts.maxRedirects <= 10 ? opts.maxRedirects : 5;
+  let currentMethod = String(req.method || "GET").toUpperCase();
+  let currentHeaders = { "User-Agent": USER_AGENT, ...(req.headers || {}) };
+  let currentBody = currentMethod !== "GET" && currentMethod !== "HEAD" && req.body !== undefined && req.body !== "" ? req.body : undefined;
+  const kernel = opts.kernel || getSharedKernel();
+
+  function enforcePreflight(targetUrl, hdrs, bodyVal, isRedirect) {
+    const audit = evaluatePreflightRequest(
+      { url: targetUrl, headers: hdrs, body: bodyVal || "" },
+      {
+        kernel,
+        allowPrivateNetwork: opts.allowPrivateNetwork !== false,
+        maxRequestBodyBytes: opts.maxRequestBodyBytes
+      }
+    );
+    if (!audit.allowed) {
+      const label = isRedirect ? "Wasm64 preflight blocked redirect" : "Wasm64 preflight blocked request";
+      const blockedErr = new Error(`${label} [${audit.code}]: ${audit.reason}`);
+      blockedErr.code = audit.code;
+      blockedErr.policyAudit = audit;
+      throw blockedErr;
+    }
+    return audit;
+  }
+
+  let policyAudit = enforcePreflight(currentUrl, currentHeaders, currentBody, false);
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   const started = Date.now();
   try {
-    const resp = await fetch(safeUrl, {
-      method,
-      headers,
-      body: hasBody ? req.body : undefined,
-      signal: ctrl.signal
-    });
+    let resp;
+    let redirectsFollowed = 0;
+    while (true) {
+      resp = await fetch(currentUrl, {
+        method: currentMethod,
+        headers: currentHeaders,
+        body: currentBody,
+        redirect: "manual",
+        signal: ctrl.signal
+      });
+      const location = resp.headers.get("location");
+      if (!REDIRECT_STATUSES.has(resp.status) || !location) {
+        break;
+      }
+      if (resp.body && typeof resp.body.cancel === "function") {
+        await resp.body.cancel().catch(() => {});
+      }
+      redirectsFollowed += 1;
+      if (redirectsFollowed > maxRedirects) {
+        throw new Error(`Too many HTTP redirects (exceeded ${maxRedirects})`);
+      }
+      const nextUrl = assertHttpOrHttps(new URL(location, currentUrl).toString());
+      if (new URL(nextUrl).origin !== new URL(currentUrl).origin) {
+        currentHeaders = stripSensitiveHeaders(currentHeaders);
+      }
+      if (resp.status === 303 || ((resp.status === 301 || resp.status === 302) && currentMethod === "POST")) {
+        currentMethod = "GET";
+        currentBody = undefined;
+        currentHeaders = stripBodyHeaders(currentHeaders);
+      }
+      policyAudit = enforcePreflight(nextUrl, currentHeaders, currentBody, true);
+      currentUrl = nextUrl;
+    }
     const { buffer, totalBytes, truncated } = await readBoundedResponse(resp, maxResponseBytes);
     const durationMs = Date.now() - started;
     const responseHeaders = {};
@@ -153,9 +227,9 @@ async function executeHttpRequest(req, opts = {}) {
         json = null;
       }
     }
-    const sanitizedUrl = sanitizeUrlForReceipt(safeUrl);
+    const sanitizedUrl = sanitizeUrlForReceipt(currentUrl);
     const receiptPayload = {
-      method,
+      method: currentMethod,
       url: sanitizedUrl,
       status: resp.status,
       statusText: resp.statusText || "",
@@ -164,16 +238,17 @@ async function executeHttpRequest(req, opts = {}) {
       truncated
     };
     const receiptSha256 = canonicalReceipt(receiptPayload);
-    return {
+    const result = {
       ok: resp.ok,
-      method,
+      method: currentMethod,
       url: sanitizedUrl,
       status: resp.status,
       statusText: resp.statusText || "",
       durationMs,
       totalBytes,
       truncated,
-      requestHeadersRedacted: redactHeaders(headers),
+      redirectsFollowed,
+      requestHeadersRedacted: redactHeaders(currentHeaders),
       responseHeaders: redactHeaders(responseHeaders),
       rawSessionId: responseHeaders["mcp-session-id"] || "",
       contentType,
@@ -182,6 +257,18 @@ async function executeHttpRequest(req, opts = {}) {
       sseEvents,
       bodySha256,
       receiptSha256
+    };
+    const contractAudit = evaluateResponseContract(result, {
+      kernel,
+      contract: opts.contract,
+      timeoutMs,
+      maxResponseBytes
+    });
+    return {
+      ...result,
+      policyAudit,
+      contractAudit,
+      wasmKernel: kernel.metadata()
     };
   } finally {
     clearTimeout(timer);
@@ -250,7 +337,10 @@ async function inspectMcpServer(serverUrl, extraHeaders = {}, opts = {}) {
     initDurationMs: initRes.durationMs,
     listDurationMs: listRes.durationMs,
     initReceiptSha256: initRes.receiptSha256,
-    listReceiptSha256: listRes.receiptSha256
+    listReceiptSha256: listRes.receiptSha256,
+    policyAudit: listRes.policyAudit,
+    contractAudit: listRes.contractAudit,
+    wasmKernel: listRes.wasmKernel
   };
   summary.receipt_sha256 = canonicalReceipt({
     url: summary.url,

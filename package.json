@@ -1,7 +1,7 @@
 {
   "name": "neuramance-local-api-mcp",
   "displayName": "Neuramance Local API & MCP Client — Zero-Login .http & Streamable-HTTP",
-  "description": "Zero-login, zero-dependency, 100% local-first REST (.http/.rest) and Streamable-HTTP MCP API client for VS Code & OpenVSX with CodeLens execution, Thunder Client / Postman import, secret-redacted SHA-256 receipts, and zero cloud lock-in.",
+  "description": "Zero-login, zero-dependency, 100% local-first REST (.http/.rest) and Streamable-HTTP MCP API client for VS Code & OpenVSX with a mathematically air-gapped 0-import Idris2/LLVM Wasm64 SSRF, secret-leakage & response-contract guard, CodeLens execution, Thunder Client / Postman import, and SHA-256 receipts.",
   "version": "1.0.0",
   "publisher": "neuramance",
   "license": "MIT",
@@ -32,7 +32,9 @@
     "offline",
     "local-first",
     "json-rpc",
-    "zero-login"
+    "zero-login",
+    "wasm64",
+    "ssrf-guard"
   ],
   "activationEvents": [
     "onLanguage:http",
@@ -108,6 +110,11 @@
           "type": "boolean",
           "default": false,
           "description": "Append secret-redacted deterministic SHA-256 request receipts to .neuramance-api-receipts.jsonl in the workspace root."
+        },
+        "neuramanceApi.blockPrivateNetwork": {
+          "type": "boolean",
+          "default": false,
+          "description": "Block RFC1918 private LAN and loopback targets in the 0-import Wasm64 preflight guard (cloud metadata 169.254.169.254 is always blocked)."
         },
         "neuramanceApi.upgradeUrl": {
           "type": "string",
