@@ -825,7 +825,7 @@ describe("Air-Gapped 0-Import Wasm64 SSRF & Response Contract Kernel", () => {
 describe("Offline Wasm64 Entitlement & Pro Batch Contract Regression Runner", () => {
   test("verifies entitlement_kernel.wasm (0 imports) and detects snapshot drift in Pro batch regression", async () => {
     const ek = new EntitlementWasmKernel();
-    assert.equal(ek.sha256, "fe75bbd74cd5b46e99ad92da2f6a7f2ee3ae1c306c61ae9904ffaa029c6b5cb9");
+    assert.equal(ek.sha256, "b6c9bbe592b72717f6af3b2689e7c597d223d57954fa75891f6e8b8dee4050e9");
     assert.equal(ek.importCount, 0);
     assert.ok(ek.idrcSectionBytes > 0);
 

@@ -2,7 +2,7 @@
   "name": "neuramance-local-api-mcp",
   "displayName": "Neuramance Local API & MCP Client — Zero-Login .http & Streamable-HTTP",
   "description": "Zero-login, zero-dependency, 100% local-first REST (.http/.rest) and Streamable-HTTP MCP API client for VS Code & OpenVSX with air-gapped 0-import Idris2/LLVM Wasm64 SSRF, secret-leakage, response-contract & offline entitlement kernels, batch contract regression diffing, CodeLens execution, and Thunder Client / Postman import.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "publisher": "neuramance",
   "license": "MIT",
   "icon": "icon.png",
